@@ -47,7 +47,7 @@ using namespace glm;
 #define FPS_COLLISION_RADIUS 0.03f
 #define MOUSE_FPS_SENSE_PITCH 0.004f	// vertical
 #define MOUSE_FPS_SENSE_YAW 0.002f		// horizontal
-#define INVERTED_MOUSE_CONTROLS true  // TODO: set to true before submitting
+#define INVERTED_MOUSE_CONTROLS false 
 #define PITCH_CLAMP_DEG 80.0f
 
 // BIRD sensitivity for wasd controls (for moving the dummy)
