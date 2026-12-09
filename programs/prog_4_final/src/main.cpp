@@ -14,6 +14,15 @@
 #include "Skybox.h"
 #include "Spline.h"
 
+// Add variation to the trees
+
+// Add particles to the chest object
+// Init the player and the chest at opposite ends
+// animate the success of colliding with the chest
+// Add the bezier curve as a celebration
+
+// Rotate the chest counter clockwise by an angle so its guarenteed to be facing the correct direction
+
 // TODO: remove this macro?
 #define TINYOBJLOADER_IMPLEMENTATION
 #include <tiny_obj_loader/tiny_obj_loader.h>
@@ -88,7 +97,6 @@ class Application : public EventCallbacks {
 		CameraMode cameraMode = FPS;
 
 		// Bezier animation
-		// TODO: Remove bezier curve stuff when you are donw with prog 4
 		Spline splinepath[2];
 		vec3 birdEye = vec3(-6.0f, 0.0f, 5.0f);
 		vec3 birdLookAt = vec3(0.0f, 0.0f, 0.0f);
@@ -112,28 +120,25 @@ class Application : public EventCallbacks {
 			if (cameraMode == FPS) {
 				float yaw = camFpsYaw * MOUSE_FPS_SENSE_YAW;
 
-				// TODO: Use this for FPS later
-				// vec3 forward(-sin(yaw), 0.0f, -cos(yaw));
+				vec3 forward(-sin(yaw), 0.0f, -cos(yaw));
 				float pitch = camFpsPitch * MOUSE_FPS_SENSE_PITCH;
-				vec3 forward(
-						-sin(yaw) * cos(pitch),
-						sin(pitch),
-						-cos(yaw) * cos(pitch)
-						);
+				// vec3 forward(
+				// 		-sin(yaw) * cos(pitch),
+				// 		sin(pitch),
+				// 		-cos(yaw) * cos(pitch)
+				// 		); // For old floating fps mode 
 
 				vec3 right(cos(yaw), 0.0f, -sin(yaw));
 				vec3 delta(0.0f, 0.0f, 0.0f);
 
 				// === WASD FPS Controls ===============================================
 				if (keys[GLFW_KEY_W]) {
-					// TODO: Use this for FPS later
-					// delta += vec3(forward.x * WASD_FPS_SENSE, 0.0f, forward.z * WASD_FPS_SENSE);
-					delta += forward * WASD_FPS_SENSE;
+					delta += vec3(forward.x * WASD_FPS_SENSE, 0.0f, forward.z * WASD_FPS_SENSE);
+					// delta += forward * WASD_FPS_SENSE; // For old floating fps mode
 				}
 				if (keys[GLFW_KEY_S]) {
-					// TODO: Use this for FPS later
-					// delta -= vec3(forward.x * WASD_FPS_SENSE, 0.0f, forward.z * WASD_FPS_SENSE);
-					delta -= forward * WASD_FPS_SENSE;
+					delta -= vec3(forward.x * WASD_FPS_SENSE, 0.0f, forward.z * WASD_FPS_SENSE);
+					// delta -= forward * WASD_FPS_SENSE; // For old floating fps mode
 				}
 				if (keys[GLFW_KEY_D]) {
 					delta += vec3(right.x * WASD_FPS_SENSE, 0.0f, right.z * WASD_FPS_SENSE);
@@ -173,7 +178,6 @@ class Application : public EventCallbacks {
 
 			// === Switching FPS to Birds Eye View ===================================
 			// Try to get one key to toggle
-			// TODO: I really want a switch case, but I guess not...
 			if (key == GLFW_KEY_F && GLFW_PRESS) {
 				cameraMode = FPS;
 			}
@@ -242,7 +246,7 @@ class Application : public EventCallbacks {
 		}
 
 
-		// TODO: Remove bezier curve stuff when you are donw with prog 4
+		// TODO: Only set the animation when you reach the end goal 
 		void initCamera() {
 			splinepath[0] = Spline(
 					vec3(-8.0f, BIRD_HEIGHT, -8.0f),
