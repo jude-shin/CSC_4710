@@ -17,7 +17,6 @@
 // Add variation to the trees
 
 // Add particles to the chest object
-// Init the player and the chest at opposite ends
 // animate the success of colliding with the chest
 // Add the bezier curve as a celebration
 
@@ -46,8 +45,6 @@ using namespace glm;
 #define CHEST_TEX_3 "/chest/Box_low_Box1_Diffuse.png"
 #define CHEST_TEX_4 "/chest/Box_low_Box_Diffuse.png"
 #define CHEST_TEX_5 "/chest/Box_low_Metal2_Diffuse.png"
-
-#define CHEST_OFFSET 5.0f
 
 // === MAGIC CONTROLS ==========================================================
 
@@ -101,8 +98,11 @@ class Application : public EventCallbacks {
 		vec3 birdEye = vec3(-6.0f, 0.0f, 5.0f);
 		vec3 birdLookAt = vec3(0.0f, 0.0f, 0.0f);
 
+		vec3 chestLocation = vec3(-MAZE_H+1.0f, -1.2f, -MAZE_W+1.0f);
+
 		// FPS Camera State
-		vec3 camFpsPos = vec3(1.0f, 1.0f, 0.0f);
+		// vec3 camFpsPos = vec3(MAZE_H-1.0f, 0.0f, MAZE_W-1.0f);
+		vec3 camFpsPos = vec3(chestLocation.x, 0.0f, chestLocation.z); // TODO: this is just for the demo, replace this line of code with what is above
 
 		float camFpsYaw = 0.0f; // horizontal
 		float camFpsPitch = 0.0f; // vertical
@@ -269,7 +269,7 @@ class Application : public EventCallbacks {
 			birdEye = splinepath[0].getPosition();
 
 			// Aim ahead of and below the camera rather than straight down.
-			birdLookAt = vec3(0.0f, 0.0f, CHEST_OFFSET);
+			birdLookAt = chestLocation;
 		}
 
 		// TODO: rename this to initShaders or something
@@ -389,7 +389,6 @@ class Application : public EventCallbacks {
 							splinepath[1].update(frametime);
 							birdEye = splinepath[1].getPosition();
 						}
-						// }
 
 						View->lookAt(
 								birdEye,
@@ -424,8 +423,9 @@ class Application : public EventCallbacks {
 		groundObject.render(shader);
 
 		Model->pushMatrix();
-		Model->translate(vec3(0.0, -1.2f, CHEST_OFFSET));
+		Model->translate(chestLocation);
 		Model->scale(vec3(0.003));
+		Model->rotate(1.57f, vec3(0.0f, 1.0f, 0.0f));
 		chestObject.render(shader, Model);
 		Model->popMatrix();
 
