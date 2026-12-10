@@ -149,6 +149,22 @@ class Application : public EventCallbacks {
 				if (!maze.collides(nextPosition, FPS_COLLISION_RADIUS, MAZE_SCALE)) {
 					camFpsPos = nextPosition;
 				}
+				else {
+					// Blocked head-on. The maze walls are axis-aligned, so try the
+					// X and Z parts of the move on their own. Keeping whichever one
+					// is still clear lets the player slide along the wall instead
+					// of stopping dead.
+					vec3 slideX = camFpsPos + vec3(delta.x, delta.y, 0.0f);
+					vec3 slideZ = camFpsPos + vec3(0.0f, delta.y, delta.z);
+
+					if (!maze.collides(slideX, FPS_COLLISION_RADIUS, MAZE_SCALE)) {
+						camFpsPos = slideX;
+					}
+					else if (!maze.collides(slideZ, FPS_COLLISION_RADIUS, MAZE_SCALE)) {
+						camFpsPos = slideZ;
+					}
+					// Both axes blocked (a corner): stay put.
+				}
 			}
 			else if (cameraMode == BIRD) {
 				// TODO: Just move the person
