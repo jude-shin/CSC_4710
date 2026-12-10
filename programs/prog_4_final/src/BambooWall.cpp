@@ -39,12 +39,41 @@ void BambooWall::render(
 	int clusterSize = std::max(1, density);
 	float spacing = WALL_SPAN / static_cast<float>(clusterSize);
 	float time = static_cast<float>(glfwGetTime());
-	float windAngle = WIND_MAX_ANGLE * sin(time * WIND_SPEED);
+
+	// General wind shared by every cluster in the scene. The base oscillation
+	// carries no per-cluster phase, so at any instant all trees lean the same
+	// way. A slow gust envelope makes the whole field swell and ease off
+	// together, the way a real breeze picks up and dies down.
+	float globalSway = sin(time * WIND_SPEED);
+	float gust = 0.80f + 0.20f * sin(time * WIND_SPEED * 0.33f);
 
 	for (int i = 0; i < clusterSize; i++) {
 		float offset = -WALL_SPAN / 2.0f
 			+ spacing / 2.0f
 			+ i * spacing;
+
+		// Deterministic per-cluster seed in [0, 1)
+		float randVal = clusterRandom(trans, i);
+
+		// Per-cluster randomness layered on top of the shared wind. It is kept
+		// small on purpose: the collective lean stays coherent while no two
+		// stalks move exactly alike.
+
+		// Slight timing offset. This is a nudged copy of the global wave that is
+		// only partially blended in, so globalSway still sets the direction.
+		float phaseJitter = (randVal - 0.5f) * 0.7f;
+		float individualSway = sin(time * WIND_SPEED + phaseJitter);
+		float sway = mix(globalSway, individualSway, 0.30f);
+
+		// Faster, low-amplitude flutter unique to each stalk.
+		float flutterFreq = WIND_SPEED * (1.8f + randVal * 1.1f);
+		float flutter = 0.18f * sin(time * flutterFreq + randVal * 6.2831f);
+
+		// Each stalk is a little stiffer or looser than its neighbors.
+		float amplitudeScale = 0.80f + randVal * 0.35f;
+
+		// Shared gust and global sway dominate; jitter and flutter only vary it.
+		float windAngle = WIND_MAX_ANGLE * gust * amplitudeScale * (sway + flutter);
 
 		model->pushMatrix();
 
@@ -55,15 +84,14 @@ void BambooWall::render(
 		}
 
 		model->translate(vec3(offset, 0.0f, 0.0f));
-		
+
 		vec3 windAxis = flip ? vec3(-1.0f, 0.0f, 0.0f) : vec3(0.0f, 0.0f, 1.0f);
 		model->rotate(radians(windAngle), windAxis);
-		
+
 		// Each cluster retains its unique fixed orientation.
-		float randomValue = clusterRandom(trans, i);
-		float randomAngle = -CLUSTER_ANGLE + randomValue * (CLUSTER_ANGLE * 2);
+		float randomAngle = -CLUSTER_ANGLE + randVal * (CLUSTER_ANGLE * 2.0f);
 		model->rotate(radians(randomAngle), vec3(0.0f, 1.0f, 0.0f));
-		
+
 		model->scale(vec3(scale));
 
 		bambooObject.render(shader, model);
