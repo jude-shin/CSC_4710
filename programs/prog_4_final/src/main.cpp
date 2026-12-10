@@ -58,6 +58,15 @@ using namespace glm;
 // #define WASD_BIRD_SENSE 1.0 // TODO
 #define BIRD_HEIGHT 28.0f
 
+// How close (in XZ maze units) the player must get to the chest to trigger
+// the celebration fly-around.
+#define CHEST_REACH_RADIUS 1.0f
+
+// Celebration fly-around. Lower height = less top-down (more side-on) view;
+// smaller radius scale = closer to the chest (zoomed in).
+#define CHEST_ORBIT_HEIGHT 7.0f
+#define CHEST_ORBIT_RADIUS 0.65f
+
 // Game Dimensions
 #define MAZE_H 20
 #define MAZE_W 20
@@ -96,11 +105,15 @@ class Application : public EventCallbacks {
 		vec3 birdEye = vec3(-6.0f, 0.0f, 5.0f);
 		vec3 birdLookAt = vec3(0.0f, 0.0f, 0.0f);
 
+		// Set once the player reaches the chest, so the celebration fly-around
+		// only triggers a single time.
+		bool celebrating = false;
+
 		vec3 chestLocation = vec3(-MAZE_H+1.0f, -1.2f, -MAZE_W+1.0f);
 
 		// FPS Camera State
 		// vec3 camFpsPos = vec3(MAZE_H-1.0f, 0.0f, MAZE_W-1.0f);
-		vec3 camFpsPos = vec3(chestLocation.x, 0.0f, chestLocation.z); // TODO: this is just for the demo, replace this line of code with what is above
+		vec3 camFpsPos = vec3(chestLocation.x+3.0f, 0.0f, chestLocation.z); // TODO: this is just for the demo, replace this line of code with what is above
 
 		float camFpsYaw = 0.0f; // horizontal
 		float camFpsPitch = 0.0f; // vertical
@@ -164,6 +177,19 @@ class Application : public EventCallbacks {
 						camFpsPos = slideZ;
 					}
 					// Both axes blocked (a corner): stay put.
+				}
+
+				// Reaching the chest starts the celebration: hand control to the
+				// bezier fly-around that orbits the chest. Only fires once.
+				if (!celebrating) {
+					vec2 toChest(
+							camFpsPos.x - chestLocation.x,
+							camFpsPos.z - chestLocation.z);
+					if (length(toChest) <= CHEST_REACH_RADIUS) {
+						celebrating = true;
+						initCamera();          // fresh bezier path, reset to t = 0
+						cameraMode = BIRD;
+					}
 				}
 			}
 			else if (cameraMode == BIRD) {
@@ -260,29 +286,38 @@ class Application : public EventCallbacks {
 		}
 
 
-		// TODO: Only set the animation when you reach the end goal 
 		void initCamera() {
+			// Center of the fly-around, above the chest. Control points below are
+			// offsets from this, scaled by CHEST_ORBIT_RADIUS, so the whole bezier
+			// loop orbits the chest no matter where the chest sits in the maze.
+			// Scaling every offset uniformly keeps the two segments' tangents
+			// aligned, so the zoom level does not reintroduce choppiness.
+			vec3 orbit = vec3(chestLocation.x, CHEST_ORBIT_HEIGHT, chestLocation.z);
+			float r = CHEST_ORBIT_RADIUS;
+
 			splinepath[0] = Spline(
-					vec3(-8.0f, BIRD_HEIGHT, -8.0f),
-					vec3(-4.0f, BIRD_HEIGHT,  8.0f),
-					vec3( 2.0f, BIRD_HEIGHT, -8.0f),
-					vec3( 8.0f, BIRD_HEIGHT,  8.0f),
+					orbit + r * vec3(-8.0f, 0.0f, -8.0f),
+					orbit + r * vec3(-4.0f, 0.0f,  8.0f),
+					orbit + r * vec3( 2.0f, 0.0f, -8.0f),
+					orbit + r * vec3( 8.0f, 0.0f,  8.0f),
 					7.0f
 					);
 
-			// Starts in the same direction that splinepath[0] ends:
-			// path 0 ends moving toward +x, +z.
+			// Path 1 picks up where path 0 ends. Its first control point mirrors
+			// path 0's outgoing tangent (end + (end - prevControl)) so the camera
+			// keeps the same speed and direction through the junction instead of
+			// lurching. That tangent match is what smooths out the choppiness.
 			splinepath[1] = Spline(
-					vec3( 8.0f, BIRD_HEIGHT,  8.0f),
-					vec3(11.0f, BIRD_HEIGHT, 16.0f),
-					vec3(-5.0f, BIRD_HEIGHT, 12.0f),
-					vec3(-8.0f, BIRD_HEIGHT, -8.0f),
+					orbit + r * vec3( 8.0f, 0.0f,  8.0f),
+					orbit + r * vec3(14.0f, 0.0f, 24.0f),
+					orbit + r * vec3(-5.0f, 0.0f, 12.0f),
+					orbit + r * vec3(-8.0f, 0.0f, -8.0f),
 					7.0f
 					);
 
 			birdEye = splinepath[0].getPosition();
 
-			// Aim ahead of and below the camera rather than straight down.
+			// Keep the camera pointed at the chest throughout the fly-around.
 			birdLookAt = chestLocation;
 		}
 
