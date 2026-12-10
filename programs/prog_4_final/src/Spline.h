@@ -49,6 +49,7 @@ class Spline {
     ~Spline();
     void update(float deltaTime);
     bool isDone();
+    void reset();
     glm::vec3 getPosition();
 };
 

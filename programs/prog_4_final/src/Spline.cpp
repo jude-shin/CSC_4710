@@ -40,6 +40,13 @@ bool Spline::isDone() {
 	return done;
 }
 
+// Rewind to the start so the same segment can be played again (used to loop
+// the celebration figure-8).
+void Spline::reset() {
+	t = 0;
+	done = false;
+}
+
 glm::vec3 Spline::getPosition() {
 	if(order == ORDER2) {
 		return Bezier::quadBez(Bezier::lErp, start, end, control1, t);

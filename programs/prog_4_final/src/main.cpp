@@ -13,6 +13,7 @@
 #include "BambooWall.h"
 #include "Skybox.h"
 #include "Spline.h"
+#include "particleSys.h"
 
 // Add variation to the trees
 
@@ -62,10 +63,22 @@ using namespace glm;
 // the celebration fly-around.
 #define CHEST_REACH_RADIUS 1.0f
 
-// Celebration fly-around. Lower height = less top-down (more side-on) view;
-// smaller radius scale = closer to the chest (zoomed in).
-#define CHEST_ORBIT_HEIGHT 7.0f
-#define CHEST_ORBIT_RADIUS 0.65f
+// Celebration choreography, in order:
+//   1. The chest floats up by CHEST_RISE_HEIGHT over CHEST_RISE_DURATION secs.
+//   2. Once it reaches the top, particles erupt from the chest's center.
+//   3. The camera traces a figure-8 in front of the chest, looking back at it.
+#define CHEST_RISE_HEIGHT 2.5f      // world units the chest floats upward
+#define CHEST_RISE_DURATION 2.5f    // seconds to reach that height
+
+// Figure-8 (Gerono lemniscate) camera flight.
+#define FIG8_FRONT_DISTANCE 5.0f    // how far in front of the chest it is centered
+#define FIG8_WIDTH 5.0f             // half-length of the long (side-to-side) axis
+#define FIG8_DEPTH 2.5f             // half-depth of the crossing (toward/away)
+#define FIG8_HEIGHT 2.5f            // camera height while tracing the 8
+#define FIG8_SEG_DURATION 3.0f      // seconds per quarter of the 8
+
+// Particles spawn this much above the chest's center.
+#define PARTICLE_SPAWN_RAISE 1.0f
 
 // Game Dimensions
 #define MAZE_H 20
@@ -80,12 +93,16 @@ class Application : public EventCallbacks {
 
 		shared_ptr<Program> shader;	// Texture shader program
 		shared_ptr<Program> skyboxShader;
+		shared_ptr<Program> particleShader;
 
 		// Objects
 		Ground groundObject;
 		BambooWall bambooWallObject;
 		shared_ptr<Skybox> skybox;
 		MyObject chestObject;
+
+		// Celebration particle burst at the chest.
+		shared_ptr<particleSys> chestParticles;
 
 		// =========================================================================
 
@@ -100,14 +117,17 @@ class Application : public EventCallbacks {
 		};
 		CameraMode cameraMode = FPS;
 
-		// Bezier animation
-		Spline splinepath[2];
+		// Bezier animation. The celebration figure-8 is four cubic segments.
+		Spline splinepath[4];
+		int splineSeg = 0; // which segment of the figure-8 is currently playing
 		vec3 birdEye = vec3(-6.0f, 0.0f, 5.0f);
 		vec3 birdLookAt = vec3(0.0f, 0.0f, 0.0f);
 
-		// Set once the player reaches the chest, so the celebration fly-around
-		// only triggers a single time.
+		// Celebration state. Set once the player reaches the chest, so the whole
+		// sequence triggers a single time. celebrationTime drives the phases.
 		bool celebrating = false;
+		float celebrationTime = 0.0f;   // seconds since the celebration began
+		bool particlesStarted = false;  // true once the chest finished rising
 
 		vec3 chestLocation = vec3(-MAZE_H+1.0f, -1.2f, -MAZE_W+1.0f);
 
@@ -187,7 +207,9 @@ class Application : public EventCallbacks {
 							camFpsPos.z - chestLocation.z);
 					if (length(toChest) <= CHEST_REACH_RADIUS) {
 						celebrating = true;
-						initCamera();          // fresh bezier path, reset to t = 0
+						celebrationTime = 0.0f;
+						particlesStarted = false;
+						initCamera();          // build the figure-8, reset to its start
 						cameraMode = BIRD;
 					}
 				}
@@ -283,42 +305,81 @@ class Application : public EventCallbacks {
 					resourceDirectory+CHEST_TEX_5,
 					}, 
 					{ 4, 2, 0, 3, 1 });
+
+			// Burst emitter sits at the chest's XZ. Particles clamp to y >= 0, so
+			// a small positive height starts them just above the floor.
+			chestParticles = make_shared<particleSys>(
+					vec3(chestLocation.x, 0.1f, chestLocation.z));
+			chestParticles->gpuSetup();
 		}
 
 
+		// Center of the risen chest, which the celebration camera looks at and
+		// the particles erupt from.
+		vec3 chestCenter() const {
+			return vec3(chestLocation.x,
+					chestLocation.y + CHEST_RISE_HEIGHT,
+					chestLocation.z);
+		}
+
+		// Gerono lemniscate (a figure-8): long axis along sideAxis, the crossing
+		// weaves along frontAxis. angle in radians.
+		static vec3 fig8Point(float angle, const vec3 &center,
+				const vec3 &sideAxis, const vec3 &frontAxis) {
+			float p = cos(angle);
+			float q = sin(angle) * cos(angle);
+			return center + p * sideAxis + q * frontAxis;
+		}
+
+		static vec3 fig8Tangent(float angle,
+				const vec3 &sideAxis, const vec3 &frontAxis) {
+			float dp = -sin(angle);
+			float dq = cos(2.0f * angle);
+			return dp * sideAxis + dq * frontAxis;
+		}
+
 		void initCamera() {
-			// Center of the fly-around, above the chest. Control points below are
-			// offsets from this, scaled by CHEST_ORBIT_RADIUS, so the whole bezier
-			// loop orbits the chest no matter where the chest sits in the maze.
-			// Scaling every offset uniformly keeps the two segments' tangents
-			// aligned, so the zoom level does not reintroduce choppiness.
-			vec3 orbit = vec3(chestLocation.x, CHEST_ORBIT_HEIGHT, chestLocation.z);
-			float r = CHEST_ORBIT_RADIUS;
+			// The celebration camera traces a horizontal figure-8 sitting in
+			// front of the chest, always looking back at the risen chest.
+			//
+			//   sideAxis  = long axis; the camera sweeps left/right across the front
+			//   frontAxis = short axis; the crossing weaves slightly toward/away
+			//
+			// The chest is in a maze corner, so "front" is the open interior
+			// (+x, +z); "side" is the perpendicular horizontal direction.
+			vec3 frontDir = normalize(vec3(1.0f, 0.0f, 1.0f));
+			vec3 sideDir  = normalize(vec3(1.0f, 0.0f, -1.0f));
 
-			splinepath[0] = Spline(
-					orbit + r * vec3(-8.0f, 0.0f, -8.0f),
-					orbit + r * vec3(-4.0f, 0.0f,  8.0f),
-					orbit + r * vec3( 2.0f, 0.0f, -8.0f),
-					orbit + r * vec3( 8.0f, 0.0f,  8.0f),
-					7.0f
-					);
+			vec3 center = chestLocation + frontDir * FIG8_FRONT_DISTANCE;
+			center.y = FIG8_HEIGHT;
 
-			// Path 1 picks up where path 0 ends. Its first control point mirrors
-			// path 0's outgoing tangent (end + (end - prevControl)) so the camera
-			// keeps the same speed and direction through the junction instead of
-			// lurching. That tangent match is what smooths out the choppiness.
-			splinepath[1] = Spline(
-					orbit + r * vec3( 8.0f, 0.0f,  8.0f),
-					orbit + r * vec3(14.0f, 0.0f, 24.0f),
-					orbit + r * vec3(-5.0f, 0.0f, 12.0f),
-					orbit + r * vec3(-8.0f, 0.0f, -8.0f),
-					7.0f
-					);
+			vec3 sideAxis  = sideDir  * FIG8_WIDTH;
+			vec3 frontAxis = frontDir * FIG8_DEPTH;
 
+			// Sample the lemniscate at four quarter angles and connect each
+			// quarter with a cubic Bezier whose handles come from the curve's
+			// tangent (Hermite -> Bezier). Adjacent segments then share tangents,
+			// so the 8 is smooth and loops seamlessly.
+			const float quarter = radians(90.0f);
+			const float k = quarter / 3.0f; // Hermite-to-Bezier handle length
+
+			for (int i = 0; i < 4; i++) {
+				float a0 = quarter * i;
+				float a1 = quarter * (i + 1);
+
+				vec3 p0 = fig8Point(a0, center, sideAxis, frontAxis);
+				vec3 p3 = fig8Point(a1, center, sideAxis, frontAxis);
+				vec3 c1 = p0 + k * fig8Tangent(a0, sideAxis, frontAxis);
+				vec3 c2 = p3 - k * fig8Tangent(a1, sideAxis, frontAxis);
+
+				splinepath[i] = Spline(p0, c1, c2, p3, FIG8_SEG_DURATION);
+			}
+
+			splineSeg = 0;
 			birdEye = splinepath[0].getPosition();
 
-			// Keep the camera pointed at the chest throughout the fly-around.
-			birdLookAt = chestLocation;
+			// Look at the chest's floated-up position throughout the celebration.
+			birdLookAt = chestCenter();
 		}
 
 		// TODO: rename this to initShaders or something
@@ -364,6 +425,19 @@ class Application : public EventCallbacks {
 			shader->addUniform("lightPos1");
 			shader->addUniform("lightColor1");
 
+			// === Init the GLSL program for the celebration particles ===============
+			particleShader = make_shared<Program>();
+			particleShader->setVerbose(true);
+			particleShader->setShaderNames(
+					resourceDirectory + "/particle_vert.glsl",
+					resourceDirectory + "/particle_frag.glsl");
+			particleShader->init();
+			particleShader->addUniform("P");
+			particleShader->addUniform("V");
+			particleShader->addUniform("M");
+			particleShader->addAttribute("vertPos");
+			particleShader->addAttribute("vertCol");
+
 			// === Generate the Maze =================================================
 			maze.generateRecursiveBacktracker(MAZE_SEED);
 		}
@@ -392,6 +466,17 @@ class Application : public EventCallbacks {
 
 			// Clear framebuffer
 			glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+			// Advance the celebration clock. Once the chest has finished rising,
+			// move the particle emitter to the chest's center and let it erupt.
+			if (celebrating) {
+				celebrationTime += frametime;
+				if (!particlesStarted && celebrationTime >= CHEST_RISE_DURATION) {
+					particlesStarted = true;
+					chestParticles->setSource(
+							chestCenter() + vec3(0.0f, PARTICLE_SPAWN_RAISE, 0.0f));
+				}
+			}
 
 			// Create the matrix stacks - please leave these alone for now
 			auto Projection = make_shared<MatrixStack>();
@@ -430,13 +515,23 @@ class Application : public EventCallbacks {
 
 				case BIRD:
 					{
-						if (!splinepath[0].isDone()) {
-							splinepath[0].update(frametime);
-							birdEye = splinepath[0].getPosition();
+						bool chestStillRising =
+							celebrating && celebrationTime < CHEST_RISE_DURATION;
+
+						if (chestStillRising) {
+							// Hold at the start of the 8 while the chest floats up.
+							birdEye = splinepath[splineSeg].getPosition();
 						}
-						else if (!splinepath[1].isDone()) {
-							splinepath[1].update(frametime);
-							birdEye = splinepath[1].getPosition();
+						else {
+							// Fly the figure-8, advancing to the next segment and
+							// wrapping back to 0 so the flight loops for the whole
+							// celebration.
+							splinepath[splineSeg].update(frametime);
+							birdEye = splinepath[splineSeg].getPosition();
+							if (splinepath[splineSeg].isDone()) {
+								splinepath[splineSeg].reset();
+								splineSeg = (splineSeg + 1) % 4;
+							}
 						}
 
 						View->lookAt(
@@ -471,14 +566,49 @@ class Application : public EventCallbacks {
 		maze.render(shader, bambooWallObject, Model, MAZE_SCALE);
 		groundObject.render(shader);
 
+		// Slowly float the chest up once the celebration starts. smoothstep
+		// eases the motion in and out so it doesn't snap at either end.
+		float chestY = chestLocation.y;
+		if (celebrating) {
+			float s = clamp(celebrationTime / CHEST_RISE_DURATION, 0.0f, 1.0f);
+			s = s * s * (3.0f - 2.0f * s); // smoothstep
+			chestY += s * CHEST_RISE_HEIGHT;
+		}
+
 		Model->pushMatrix();
-		Model->translate(chestLocation);
+		Model->translate(vec3(chestLocation.x, chestY, chestLocation.z));
 		Model->scale(vec3(0.003));
 		Model->rotate(1.57f, vec3(0.0f, 1.0f, 0.0f));
 		chestObject.render(shader, Model);
 		Model->popMatrix();
 
 		shader->unbind();
+
+		// == CELEBRATION PARTICLES =============================================
+		// Only runs after the chest has finished floating up.
+		if (particlesStarted) {
+			// Additive, soft blending for a glowing burst. Don't write depth so
+			// overlapping particles blend instead of occluding each other.
+			glEnable(GL_BLEND);
+			glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+			glEnable(GL_PROGRAM_POINT_SIZE);
+			glDepthMask(GL_FALSE);
+
+			particleShader->bind();
+			// Particle positions are already in world space, so M is identity.
+			glUniformMatrix4fv(particleShader->getUniform("P"), 1, GL_FALSE, value_ptr(Projection->topMatrix()));
+			glUniformMatrix4fv(particleShader->getUniform("V"), 1, GL_FALSE, value_ptr(View->topMatrix()));
+			glUniformMatrix4fv(particleShader->getUniform("M"), 1, GL_FALSE, value_ptr(Model->topMatrix()));
+
+			chestParticles->setCamera(View->topMatrix());
+			chestParticles->update();
+			chestParticles->drawMe(particleShader);
+			particleShader->unbind();
+
+			glDepthMask(GL_TRUE);
+			glDisable(GL_PROGRAM_POINT_SIZE);
+			glDisable(GL_BLEND);
+		}
 
 		// == SKYBOX GLSL PROGRAM ================================================
 		// -- Draw Skybox --------------------------------------------------------
