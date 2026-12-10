@@ -20,8 +20,6 @@
 // animate the success of colliding with the chest
 // Add the bezier curve as a celebration
 
-// Rotate the chest counter clockwise by an angle so its guarenteed to be facing the correct direction
-
 // TODO: remove this macro?
 #define TINYOBJLOADER_IMPLEMENTATION
 #include <tiny_obj_loader/tiny_obj_loader.h>
@@ -352,8 +350,8 @@ class Application : public EventCallbacks {
 			// Apply perspective projection.
 			float aspect = width/(float)height;
 			Projection->pushMatrix();
-			// Projection->perspective(45.0f, aspect, 0.01f, 100.0f);
-			Projection->perspective(32.0f, aspect, 0.01f, 100.0f);
+			// Projection->perspective(32.0f, aspect, 0.01f, 100.0f);
+			Projection->perspective(45.0f, aspect, 0.01f, 100.0f);
 
 			// Update the Global Camera
 			// Build the view matrix from the camera position and viewing direction.
