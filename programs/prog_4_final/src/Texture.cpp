@@ -76,6 +76,15 @@ void Texture::setWrapModes(GLint wrapS, GLint wrapT)
 	CHECKED_GL_CALL(glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrapT));
 }
 
+void Texture::setFilters(GLint minFilter, GLint magFilter)
+{
+	// Must be called after init(). Use e.g. GL_LINEAR (no mipmaps) to stop an
+	// atlas texture from bleeding neighboring tiles in at coarse mip levels.
+	CHECKED_GL_CALL(glBindTexture(GL_TEXTURE_2D, tid));
+	CHECKED_GL_CALL(glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, minFilter));
+	CHECKED_GL_CALL(glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, magFilter));
+}
+
 void Texture::bind(GLint handle)
 {
 	glActiveTexture(GL_TEXTURE0 + unit);

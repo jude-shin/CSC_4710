@@ -24,6 +24,12 @@ void Skybox::init(
 	texture->setUnit(0);
 	texture->init();
 
+	// The skybox image is a single atlas of cube-face tiles. Mipmaps would
+	// average adjacent tiles (and the white filler cells) together at coarse
+	// levels and bleed them across the panel borders, which shows up as seams.
+	// Plain bilinear with no mip levels samples each tile cleanly.
+	texture->setFilters(GL_LINEAR, GL_LINEAR);
+
 	// The vertex shader removes view translation, so this cube stays centered
 	// around the camera. It only needs to be large enough to cover the view.
 	cube.scale = vec3(size);

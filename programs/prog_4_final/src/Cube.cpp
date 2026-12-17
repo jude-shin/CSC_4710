@@ -30,10 +30,11 @@ namespace {
 		-0.5,-0.5, 0.5,   0.5,-0.5,-0.5,   0.5,-0.5, 0.5
 	};
 
-	// skybox.jpg is 736 x 552 pixels.
-	// Move every sampled edge two pixels inward.
-	constexpr GLfloat du = 2.0f / 736.0f;
-	constexpr GLfloat dv = 2.0f / 552.0f;
+	// skybox.jpg is 2048 x 1536 pixels (a 4x3 grid of 512 px tiles).
+	// Move every sampled edge two pixels inward so bilinear filtering at a
+	// tile border doesn't pull in the neighboring tile's half-texel.
+	constexpr GLfloat du = 2.0f / 2048.0f;
+	constexpr GLfloat dv = 2.0f / 1536.0f;
 	
 	// Horizontal tile boundaries, inset from each tile edge.
 	constexpr GLfloat u0 = 0.00f + du;

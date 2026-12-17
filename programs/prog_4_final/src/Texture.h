@@ -17,6 +17,7 @@ public:
 	void bind(GLint handle);
 	void unbind();
 	void setWrapModes(GLint wrapS, GLint wrapT); // Must be called after init()
+	void setFilters(GLint minFilter, GLint magFilter); // Must be called after init()
 	GLint getID() const { return tid;}
 private:
 	std::string filename;

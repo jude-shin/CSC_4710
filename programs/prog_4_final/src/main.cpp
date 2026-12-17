@@ -105,6 +105,10 @@ using namespace glm;
 #define TP_MIN_BOOM 0.7f   // never zoom closer than this, even against a wall
 #define BOOM_EASE 6.0f     // how fast the boom eases back out after retracting
 
+// Static top-down (map) view height. Scales with the maze so the whole map
+// fits; stays within the 100-unit far plane for the default 20x20 maze.
+#define TOPDOWN_HEIGHT (MAZE_W * 3.0f)
+
 // Minimum per-frame change in raw mouse yaw that counts as "turning", so the
 // walk cycle also plays while the player turns in place with the mouse.
 #define TURN_THRESHOLD 0.3f
@@ -148,7 +152,7 @@ using namespace glm;
 // Game Dimensions
 #define MAZE_H 20
 #define MAZE_W 20
-#define MAZE_SCALE 1.00
+#define MAZE_SCALE 0.95
 #define MAZE_SEED 100
 #define BAMBOO_DENSITY 3
 
@@ -195,6 +199,7 @@ class Application : public EventCallbacks {
 		enum CameraMode {
 			FPS, 
 			BIRD,
+			TOPDOWN, // static whole-map view; movement disabled
 		};
 		CameraMode cameraMode = FPS;
 
@@ -210,11 +215,12 @@ class Application : public EventCallbacks {
 		float celebrationTime = 0.0f;   // seconds since the celebration began
 		bool particlesStarted = false;  // true once the chest finished rising
 
-		vec3 chestLocation = vec3(-MAZE_H+1.0f, -1.2f, -MAZE_W+1.0f);
+		// X/Z follow MAZE_SCALE so the chest stays in the maze's corner cell.
+		vec3 chestLocation = vec3((-MAZE_H+1.0f)*MAZE_SCALE, -1.2f, (-MAZE_W+1.0f)*MAZE_SCALE);
 
 		// FPS Camera State
 		// vec3 camFpsPos = vec3(MAZE_H-1.0f, 0.0f, MAZE_W-1.0f);
-		vec3 camFpsPos = vec3(chestLocation.x+2.0f, 0.0f, chestLocation.z); // TODO: this is just for the demo, replace this line of code with what is above
+		vec3 camFpsPos = vec3(chestLocation.x+2.0f*MAZE_SCALE, 0.0f, chestLocation.z); // TODO: this is just for the demo, replace this line of code with what is above
 
 		float camFpsYaw = 0.0f; // horizontal
 		float camFpsPitch = 0.0f; // vertical
@@ -330,6 +336,11 @@ class Application : public EventCallbacks {
 
 			if (key == GLFW_KEY_G && GLFW_PRESS) {
 				cameraMode = BIRD;
+			}
+
+			// Space toggles the static top-down map view on/off.
+			if (key == GLFW_KEY_SPACE && action == GLFW_PRESS) {
+				cameraMode = (cameraMode == TOPDOWN) ? FPS : TOPDOWN;
 			}
 		}
 
@@ -1046,8 +1057,19 @@ class Application : public EventCallbacks {
 								vec3(0.0f, 1.0f, 0.0f)
 								);
 						break;
+					}
+
+				case TOPDOWN:
+					{
+						// Static view straight down on the center of the maze,
+						// high enough to frame the whole map. -Z points to the
+						// top of the screen (can't use +Y as up when looking down).
+						vec3 eye(0.0f, TOPDOWN_HEIGHT, 0.0f);
+						vec3 center(0.0f, 0.0f, 0.0f);
+						View->lookAt(eye, center, vec3(0.0f, 0.0f, -1.0f));
+						break;
+					}
 			}
-		}
 
 		// == TEXTURE GLSL PROGRAM ===============================================
 		shader->bind();
